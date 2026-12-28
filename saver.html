@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><title>MiDownloader - Folder penyimpan</title><link rel="icon" href="icons/icon32.png">
+<style>
+  :root{color-scheme:light dark;--bg:#11182b;--card:#1a2236;--line:#2f3c4f;--fg:#f4f7fb;--mut:#9fabc0;--pri:#0eadcd;--onpri:#08101f}
+  @media (prefers-color-scheme:light){:root{--bg:#f5f7fc;--card:#fff;--line:#dbe2f0;--fg:#11182b;--mut:#56627a;--pri:#2860eb;--onpri:#fff}}
+  *{box-sizing:border-box;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+  body{margin:0;background:var(--bg);color:var(--fg);padding:18px;font-size:14px;line-height:1.45}
+  h1{margin:0 0 8px;line-height:0}h1 img{height:36px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:12px}
+  .muted{color:var(--mut);font-size:13px}
+  .name{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;word-break:break-all;margin:6px 0 2px}
+  button{height:40px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--fg);padding:0 16px;font:inherit;cursor:pointer;width:100%;margin-top:10px}
+  button.primary{background:var(--pri);border-color:var(--pri);color:var(--onpri);font-weight:600}
+  button[hidden]{display:none}
+  .ok{color:#22c55e}.warn{color:#f59e0b}
+</style></head>
+<body>
+  <h1><picture><source srcset="icons/logo-light.svg" media="(prefers-color-scheme:light)"><img src="icons/logo-dark.svg" alt="MiDownloader"></picture></h1>
+  <div class="muted">Penyimpan ke folder pilihanmu. Biarkan jendela ini terbuka (boleh diminimalkan) saat mengunduh.</div>
+  <div class="card">
+    <div class="muted">Folder tujuan</div>
+    <div class="name" id="name">(belum dipilih)</div>
+    <div id="state" class="muted"></div>
+    <button class="primary" id="pick">Pilih folder…</button>
+    <button id="allow" hidden>Izinkan akses ke folder ini</button>
+  </div>
+  <script src="saver.js"></script>
+</body></html>
