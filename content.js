@@ -1966,14 +1966,42 @@
       const m = d._get(); if (!m || !m.el) continue;
       const key = location.pathname + (m.el.currentSrc || m.el.src || '');
       if (d._key === key) continue;
+      if (d._media !== key) { d._media = key; d._try = 0; d.dataset.n = ''; } // angka konten sebelumnya tidak boleh terbawa
       d._key = key;
       const tp = IS_TT ? ttUrl(m.el) || thumbPost(m.el) : '';
       const again = () => { d._try = (d._try || 0) + 1; if (d._try < 6) setTimeout(() => { if (d._key === key) d._key = ''; }, 2000); };
-      const shown = () => currentGallery(m.el.tagName === 'VIDEO' && IS_TT ? [...document.querySelectorAll('img')].filter((e) => rectOf(e).width >= 250 && visArea(e) > 0).sort((a, b) => visArea(b) - visArea(a))[0] || m.el : m.el);
-      if (d._path !== location.pathname) { d._path = location.pathname; d._try = 0; d.dataset.n = ''; }
+      // satu video di TikTok: jumlahnya hanya boleh berasal dari data postingan, bukan dari foto di komentar
+      const shown = async () => (IS_TT && m.el.tagName === 'VIDEO' && !/\/photo\//.test(location.pathname) ? null : currentGallery(m.el.tagName === 'VIDEO' && IS_TT ? [...document.querySelectorAll('img')].filter((e) => rectOf(e).width >= 250 && visArea(e) > 0).sort((a, b) => visArea(b) - visArea(a))[0] || m.el : m.el));
       (tp ? readPost(tp).catch(shown) : shown()).then((g) => { if (d._key !== key) return; if (g && g.items.length > 1) d.dataset.n = g.items.length; else again(); }).catch(again);
     }
   }
+
+  // lapisan penuh atau dialog yang memuat elemen ini
+  function layerOf(el) {
+    for (let n = el; n && n !== document.body && n !== document.documentElement; n = n.parentElement || (n.getRootNode && n.getRootNode().host)) {
+      if (n.nodeType !== 1) continue;
+      if (n.matches('[role="dialog"],[aria-modal="true"],dialog')) return n;
+      if (getComputedStyle(n).position === 'fixed') { const r = rectOf(n); if (r.width >= innerWidth * 0.9 && r.height >= innerHeight * 0.9) return n; }
+    }
+    return null;
+  }
+  // penampil foto: ada gambar besar dan tidak ada video
+  const isViewer = (o) => !o.querySelector('video') && [...o.querySelectorAll('img')].some((i) => { const r = rectOf(i); return r.width * r.height > innerWidth * innerHeight * 0.15; });
+  setInterval(() => {
+    if (dead() || document.hidden) return;
+    for (const b of layer.children) {
+      if (!b.matches('.mi-dock,.pill') && b !== tileBtn) continue;
+      const r = b.getBoundingClientRect();
+      if (!r.width) continue;
+      const hit = document.elementsFromPoint(r.left + r.width / 2, r.top + r.height / 2).find((e) => e !== host);
+      const top = hit ? layerOf(hit) : null;
+      if (b._base === undefined) b._base = top; // lapisan tempat ikon ini pertama muncul tetap boleh
+      const covered = !!top && top !== b._base && isViewer(top);
+      b.style.opacity = covered ? '0' : '';
+      b.style.pointerEvents = covered ? 'none' : 'auto';
+      for (const x of b.querySelectorAll('button')) x.style.pointerEvents = covered ? 'none' : '';
+    }
+  }, 200);
 
   const outs = new Map(); // tombol simpan -> ikon di luar bingkai
   let outFrame = 0;
@@ -2091,7 +2119,7 @@
         b = makeDock(() => ({ el: post, run: () => feedDownload(post), menu: (anchor) => feedMenu(post, anchor) }));
         b._feedPost = post;
         // di atas lapisan link transparan milik situs, supaya klik tidak membuka postingannya
-        b.style.cssText += ';position:relative;z-index:20;pointer-events:auto;flex:none;align-self:center';
+        b.style.cssText += ';position:relative;z-index:2;pointer-events:auto;flex:none;align-self:center';
         if (row) {
           row.querySelectorAll(':scope > .mi-dock').forEach((e) => e.remove());
           if (!/flex|grid/.test(getComputedStyle(row).display)) { row.style.display = 'flex'; row.style.alignItems = 'center'; }
@@ -2155,7 +2183,7 @@
       countDocks();
     }
     const mode = S.dlMode === 'one' ? '1' : '';
-    for (const r of [document, root]) r.querySelectorAll('.mi-lab').forEach((l) => { l.textContent = mode || l.closest('.mi-dock').dataset.n || ''; });
+    for (const r of [document, root]) r.querySelectorAll('.mi-lab').forEach((l) => { l.textContent = mode ? '' : l.closest('.mi-dock').dataset.n || ''; });
     if (IS_THREADS || IS_REDDIT) { if (!isBlocked && !document.hidden) dockFeed(); return; }
     if (!DOCK) return;
     if (isBlocked || document.hidden) return;
