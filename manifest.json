@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "MiDownloader",
-  "version": "2.6.7",
+  "version": "2.6.8",
   "description": "Unduh video, foto, dan musik dari tombol di halaman atau dari side bar; gambar bisa jadi PDF, ZIP, atau gambar panjang.",
   "permissions": [
     "downloads",
@@ -20,6 +20,19 @@
     "service_worker": "background.js"
   },
   "content_scripts": [
+    {
+      "matches": [
+        "*://*.tiktok.com/*",
+        "*://*.instagram.com/*",
+        "*://*.threads.net/*",
+        "*://*.threads.com/*"
+      ],
+      "js": [
+        "page-hook.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
     {
       "matches": [
         "http://*/*",

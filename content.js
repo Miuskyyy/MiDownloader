@@ -542,7 +542,16 @@
       }))
     };
   }
+  // data postingan yang ditangkap page-hook.js dari halaman
+  const seenPosts = new Map();
+  window.addEventListener('message', (e) => {
+    if (e.source !== window || !e.data || e.data.__mi !== 'posts' || !Array.isArray(e.data.list)) return;
+    for (const p of e.data.list) { seenPosts.delete(p.key); seenPosts.set(p.key, p.data); }
+    while (seenPosts.size > 800) seenPosts.delete(seenPosts.keys().next().value);
+  });
+  window.postMessage({ __mi: 'need' }, location.origin);
   function igInfo(ref) {
+    if (seenPosts.has(ref.key)) return Promise.resolve(igNorm(seenPosts.get(ref.key)));
     if (!igCache.has(ref.key)) {
       const p = fetch(location.origin + '/api/v1/media/' + ref.id + '/info/', { credentials: 'include', headers: { 'x-ig-app-id': '936619743392459', 'x-asbd-id': '129477', 'x-requested-with': 'XMLHttpRequest' } })
         .then((r) => (r.ok ? r.json() : Promise.reject(new Error('x'))))
@@ -911,7 +920,7 @@
   async function lastResort(url, opt = {}) {
     const { mp3, trim } = opt, here = url === location.href;
     say('Mencari video aslinya...', 3);
-    let owner = '';
+    const owner = '';
     const run = async (o, extra) => {
       const ctx = here ? { el: document.querySelector('video') || document.body, caption: document.title } : linkedCtx(owner, '', '');
       const job = mp3 ? audioJob('mp3', { video: [o], audio: [] }, ctx, null) : videoJob(o, ctx, null);
@@ -919,13 +928,6 @@
       return true;
     };
     try { if (await downloadLinked(url, opt)) return true; } catch (e) {}
-    const deep = await send({ type: 'deepPage', url });
-    if (deep && deep.ok) {
-      owner = authorOf(deep.html, url);
-      let list = pickVideo(deep.html, url);
-      if (!list.length) list = deep.src.map((u) => ({ kind: /m3u8/i.test(u) ? 'hls' : 'file', url: u, ext: 'mp4', height: 0 }));
-      if (list.length) return run(list[0]);
-    }
     if (here) { // hanya untuk halaman ini: media yang benar-benar dimuat pemutarnya
       const r = await send({ type: 'getMedia' });
       const items = ((r && r.items) || []).filter((i) => i.type !== 'audio').sort((a, b) => (b.type === 'hls') - (a.type === 'hls') || (b.size || 0) - (a.size || 0));
@@ -1349,7 +1351,8 @@
     if (tp) {
       if (await postDownload(tp, true)) return;
       const v = tileVideo(img);
-      if (v) { say('Isi postingan tidak terbaca, hanya video yang tampil yang diunduh. Buka postingannya lalu coba lagi.', 7, true); ensureV(v); return videoMain(pill, v); }
+      // postingan foto jangan dialihkan ke pengunduh video
+      if (v && !/\/photo\//.test(tp)) { say('Data postingan belum terbaca, hanya video yang tampil yang diunduh. Segarkan halaman (F5) lalu coba lagi.', 7, true); ensureV(v); return videoMain(pill, v); }
       return postDownload(tp);
     }
     const tv = isImg(img) && tileVideo(img);
@@ -2267,8 +2270,9 @@
         items = info.items.map((i) => i.video ? { kind: 'file', url: i.video[0].url, ext: 'mp4' } : { kind: 'image', url: i.images[0].url, ext: 'jpg' });
       } else {
         const find = (o, d) => { if (!o || typeof o !== 'object' || d > 9) return null; if (o.author && (o.video || o.imagePost) && String(o.id) === id) return o; for (const k in o) { const r = find(o[k], d + 1); if (r) return r; } return null; };
-        let it = null;
-        for (const u of [url, url.replace('/photo/', '/video/'), url]) {
+        let it = seenPosts.get(id) || null;
+        if (it && /\/photo\//.test(url) && !it.imagePost) it = null;
+        for (const u of it ? [] : [url, url.replace('/photo/', '/video/'), url]) {
           const t = await page(u);
           for (const m of t.matchAll(/<script[^>]*type="application\/json"[^>]*>([\s\S]*?)<\/script>/g)) { try { it = find(JSON.parse(m[1]), 0); } catch (x) {} if (it) break; }
           if (it) break;
@@ -2283,6 +2287,7 @@
         items = it.imagePost ? it.imagePost.images.map((p) => ({ kind: 'image', url: p.imageURL.urlList[0], ext: 'jpg' })) : [{ kind: 'file', url: rates[0] ? rates[0].PlayAddr.UrlList[0] : it.video.playAddr, ext: 'mp4' }];
         if (!it.imagePost) items[0].variants = rates.map((b) => ({ kind: 'file', url: b.PlayAddr.UrlList[0], height: res(b), size: Number(b.PlayAddr.DataSize) || 0, ext: 'mp4', unsure: 0, direct: true, label: h265(b) ? 'H265' : '' }));
       }
+      if (!items.length || !items[0].url) throw new Error('x');
       return { items, author, id, caption, subs };
     })();
     postCache.set(url, { t: Date.now(), p });

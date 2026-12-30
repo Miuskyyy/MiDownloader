@@ -353,7 +353,7 @@ chrome.commands.onCommand.addListener(async (cmd) => {
 });
 
 // ---------- Pesan ----------
-const PANEL_MSG = new Set(['saverStatus', 'saverOpen', 'saverPing', 'saverWrite', 'fetch', 'fetchText', 'perm', 'probe', 'pdownload', 'chunk', 'free', 'show', 'showFolder', 'frameItems', 'askFrames', 'panelClick', 'shot', 'size', 'deepPage']);
+const PANEL_MSG = new Set(['saverStatus', 'saverOpen', 'saverPing', 'saverWrite', 'fetch', 'fetchText', 'perm', 'probe', 'pdownload', 'chunk', 'free', 'show', 'showFolder', 'frameItems', 'askFrames', 'panelClick', 'shot', 'size']);
 chrome.runtime.onMessage.addListener((msg, sender, send) => {
   if (msg && (msg.target === 'offscreen' || PANEL_MSG.has(msg.type))) return false;
   (async () => {

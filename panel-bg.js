@@ -42,17 +42,6 @@ async function injectContent(tabId, force, guard) {
 chrome.runtime.onInstalled.addListener(async () => {
   for (const t of await chrome.tabs.query({ url: ['http://*/*', 'https://*/*'] })) if (!/youtube\.com|youtu\.be/.test(t.url)) injectContent(t.id, true, true).catch(() => {});
 });
-// buka halaman video di tab latar lalu ambil isinya: situs sering hanya memberi data lengkap pada kunjungan asli
-async function deepPage(url) {
-  if (!/^https?:/.test(url)) return { ok: false };
-  const tab = await chrome.tabs.create({ url, active: false });
-  try {
-    for (let i = 0; i < 50 && (await chrome.tabs.get(tab.id)).status !== 'complete'; i++) await new Promise(r => setTimeout(r, 300));
-    await new Promise(r => setTimeout(r, 1500));
-    const [r] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: () => ({ html: document.documentElement.innerHTML.slice(0, 6e6), src: [...document.querySelectorAll('video, video source')].map(v => v.currentSrc || v.src).filter(u => /^https?:/.test(u)) }) });
-    return { ok: true, ...r.result };
-  } finally { chrome.tabs.remove(tab.id).catch(() => {}); }
-}
 async function togglePanel(tabId) {
   try {
     await injectContent(tabId).catch(() => {});
@@ -180,7 +169,6 @@ chrome.runtime.onMessage.addListener((msg, sender, send) => {
   if (!msg) return;
   if (msg.type === 'shot' && sender.tab) { chrome.tabs.captureVisibleTab(sender.tab.windowId, { format: 'jpeg', quality: 60 }).then(url => send({ ok: true, url }), () => send({ ok: false })); return true; }
   if (msg.type === 'size') { fetch(msg.url, { method: 'HEAD', credentials: 'include' }).then(r => send({ ok: true, size: r.ok ? Number(r.headers.get('content-length')) || 0 : 0 }), () => send({ ok: false })); return true; }
-  if (msg.type === 'deepPage') { deepPage(msg.url).then(send, () => send({ ok: false })); return true; }
   if (msg.type === 'saverStatus') { saverStatus(!!msg.open).then(send); return true; }
   if (msg.type === 'saverOpen') { openSaver().then(() => send({ ok: true })); return true; }
   if (msg.type === 'fetch') { fetchBytes(msg.url, msg.referrer).then(send); return true; }
