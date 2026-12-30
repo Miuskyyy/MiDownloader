@@ -4,14 +4,13 @@ const store = new Map(); // tabId -> [entry media]
 const jobs = new Map(); // jobId -> catatan pekerjaan (disimpan juga di storage.session)
 const queue = [];
 const hlsCache = new Map();
-const infoCache = new Map();
 const forced = new Map(); // url -> path (memaksa nama file kita)
 const persistTimers = new Map();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let active = 0;
 let maxPar = 3;
+let paused = false;
 
-chrome.storage.sync.get({ maxParallel: 3 }, (v) => { maxPar = Math.max(1, Number(v.maxParallel) || 3); });
 chrome.storage.onChanged.addListener((ch, area) => {
   if (area === 'sync' && ch.maxParallel) maxPar = Math.max(1, Number(ch.maxParallel.newValue) || 3);
 });
@@ -19,13 +18,17 @@ chrome.storage.onChanged.addListener((ch, area) => {
 // ---------- Pemulihan setelah service worker tertidur ----------
 const ready = (async () => {
   try {
-    const all = await chrome.storage.session.get(null);
+    // setelan antrean harus terbaca dulu sebelum antrean dijalankan lagi
+    const [all, cfg] = await Promise.all([chrome.storage.session.get(null), chrome.storage.sync.get({ maxParallel: 3 })]);
+    maxPar = Math.max(1, Number(cfg.maxParallel) || 3);
+    paused = !!all.paused;
     for (const [k, v] of Object.entries(all)) {
       if (k.startsWith('tab_')) store.set(Number(k.slice(4)), v);
       else if (k.startsWith('job_') && v && typeof v === 'object') jobs.set(k.slice(4), v);
     }
     const alive = (await chrome.runtime.getContexts({ contextTypes: ['OFFSCREEN_DOCUMENT'] })).length;
-    for (const [id, j] of jobs) {
+    // urutan antrean mengikuti waktu dibuat, bukan urutan acak ID
+    for (const [id, j] of [...jobs].sort((a, b) => (a[1].at || 0) - (b[1].at || 0))) {
       if (j.state === 'queued') queue.push(id);
       else if (j.state === 'run') {
         active++;
@@ -150,10 +153,15 @@ async function writeHistory(id, j, state, text) {
 
 // ---------- Offscreen ----------
 let offCount = 0;
-async function ensureOffscreen() {
-  const ctx = await chrome.runtime.getContexts({ contextTypes: ['OFFSCREEN_DOCUMENT'] });
-  if (ctx.length) return;
-  await chrome.offscreen.createDocument({ url: 'dl.html', reasons: ['BLOBS'], justification: 'Memproses dan menggabungkan file media sebelum disimpan' });
+// Beberapa unduhan bisa mulai bersamaan: cukup satu yang membuat halaman pemroses, sisanya ikut menunggu
+let offMaking = null;
+function ensureOffscreen() {
+  if (!offMaking) offMaking = (async () => {
+    const ctx = await chrome.runtime.getContexts({ contextTypes: ['OFFSCREEN_DOCUMENT'] });
+    if (ctx.length) return;
+    await chrome.offscreen.createDocument({ url: 'dl.html', reasons: ['BLOBS'], justification: 'Memproses dan menggabungkan file media sebelum disimpan' });
+  })().finally(() => { offMaking = null; });
+  return offMaking;
 }
 async function closeOffscreenIfIdle() {
   if (offCount > 0) return;
@@ -186,19 +194,24 @@ async function setReferer(id, job) {
 
 async function runOffscreen(id, job) {
   const j = jobs.get(id);
+  if (!j || j.state !== 'run') return;
   j.off = true; offCount++;
   saveJob(id);
   await setReferer(id, job);
+  // bisa saja dibatalkan saat menunggu: jangan diteruskan
+  if (j.state !== 'run') {
+    if (j.ruleId) chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [j.ruleId] }).catch(() => {});
+    return;
+  }
   saveJob(id);
   try {
     await ensureOffscreen();
+    if (j.state !== 'run') return;
     await chrome.runtime.sendMessage({ target: 'offscreen', type: 'run', id, job });
   } catch (e) { finishJob(id, 'error', 'Gagal memulai pemroses: ' + (e.message || e)); }
 }
 
 // ---------- Antrean dan siklus pekerjaan ----------
-let paused = false;
-chrome.storage.session.get('paused').then(v => { paused = !!v.paused; });
 async function setPaused(on) {
   paused = on;
   await chrome.storage.session.set({ paused: on });
@@ -228,8 +241,10 @@ function launch(id) {
   force(job.url, filename);
   chrome.downloads.download({ url: job.url, filename, conflictAction: 'uniquify', saveAs: !!job.saveAs }, async (dlId) => {
     if (chrome.runtime.lastError || dlId === undefined) { unforce(job.url); return runOffscreen(id, job); }
+    if (j.state !== 'run') { chrome.downloads.cancel(dlId).catch(() => {}); return; } // dibatalkan sebelum sempat mulai
     j.dlId = dlId;
     saveJob(id);
+    if (paused) chrome.downloads.pause(dlId).catch(() => {});
     watchDirect(id);
   });
 }
@@ -262,7 +277,7 @@ async function startDownload(job, sender) {
   const tabId = sender && sender.tab ? sender.tab.id : job.tabId;
   const frameId = sender && sender.frameId ? sender.frameId : job.frameId || 0;
   const slim = Object.assign({}, job);
-  jobs.set(id, { tabId, frameId, label: job.label || 'MiDownloader', state: 'queued', kind: job.kind, job: slim, off: false });
+  jobs.set(id, { tabId, frameId, label: job.label || 'MiDownloader', state: 'queued', kind: job.kind, job: slim, off: false, at: Date.now() });
   saveJob(id);
   if (paused || active >= maxPar) { queue.push(id); notify(id, { state: 'run', pct: 0, text: paused ? 'Dijeda' : 'Menunggu antrean...' }); }
   else launch(id);
@@ -343,6 +358,7 @@ chrome.runtime.onMessage.addListener((msg, sender, send) => {
   if (msg && (msg.target === 'offscreen' || PANEL_MSG.has(msg.type))) return false;
   (async () => {
     try {
+      await ready; // setelah service worker tertidur, pulihkan daftar pekerjaan dulu
       switch (msg.type) {
         case 'getMedia': {
           await ready;

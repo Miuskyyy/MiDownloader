@@ -337,7 +337,21 @@ function toI16(f32) {
   for (let i = 0; i < f32.length; i++) { const x = Math.max(-1, Math.min(1, f32[i])); o[i] = x < 0 ? x * 32768 : x * 32767; }
   return o;
 }
+// pustaka MP3 (±150 KB) hanya dimuat saat benar-benar dipakai
+let lameLoading = null;
+function loadLame() {
+  if (self.lamejs) return Promise.resolve();
+  if (!lameLoading) lameLoading = new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = 'lib/lame.min.js';
+    s.onload = res;
+    s.onerror = () => { lameLoading = null; s.remove(); rej(new Error('Komponen MP3 gagal dimuat.')); };
+    document.head.appendChild(s);
+  });
+  return lameLoading;
+}
 async function encodeMp3(c, prog, audio, kbps) {
+  await loadLame();
   const ch = Math.min(2, audio.numberOfChannels);
   const enc = new lamejs.Mp3Encoder(ch, audio.sampleRate, kbps || 192);
   const L = toI16(audio.getChannelData(0));
@@ -395,7 +409,9 @@ async function run(id, job) {
     else throw new Error('Jenis unduhan tidak dikenal');
     await bg({ type: 'off-done', id, text: note });
   } catch (e) {
-    await bg({ type: 'off-error', id, error: (e && e.message) || String(e) });
+    const error = (e && e.message) || String(e);
+    ac.abort(); // hentikan potongan lain yang masih diunduh untuk pekerjaan yang sudah gagal
+    await bg({ type: 'off-error', id, error });
   } finally {
     ctls.delete(id);
   }

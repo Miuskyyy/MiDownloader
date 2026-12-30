@@ -766,8 +766,9 @@
   }
 
   setInterval(() => {
-    if (isBlocked || !S.showVideo || document.hidden) return;
+    if (isBlocked || !S.showVideo || document.hidden || dead()) return;
     for (const v of collectVideos()) if (!vstate.has(v)) vstate.set(v, { pill: null, key: '', token: 0, running: 0, status: 'checking', res: null, tries: 0, next: 0, visible: false, err: '' });
+    if (vstate.size && !framing) { framing = true; requestAnimationFrame(frame); }
     for (const [v, s] of vstate) {
       if (!v.isConnected) { if (s.pill) s.pill.remove(); vstate.delete(v); continue; }
       const k = vkey(v);
@@ -780,9 +781,11 @@
   document.addEventListener('mousemove', (e) => { mouse = { x: e.clientX, y: e.clientY }; }, { passive: true, capture: true });
 
   let lastFrame = 0;
+  let framing = false; // putaran per frame hanya jalan bila halaman punya video
   function frame(now) {
+    if (!vstate.size || dead()) { framing = false; return; }
     requestAnimationFrame(frame);
-    if (now - lastFrame < 50 || document.hidden || !vstate.size) return;
+    if (now - lastFrame < 50 || document.hidden) return;
     lastFrame = now;
     const vw = innerWidth, vh = innerHeight;
     for (const [v, s] of vstate) {
@@ -808,7 +811,6 @@
       if (hasDock(v) || covered(v, (x1 + x2) / 2, y1 + 24)) s.pill.style.display = 'none';
     }
   }
-  requestAnimationFrame(frame);
 
   const NO_SOURCE = 'Video ini belum terdeteksi. Putar videonya beberapa detik lalu klik lagi, atau segarkan halaman (F5).';
 
@@ -1315,7 +1317,7 @@
     imgGal = dom;
     setBadge(dom ? dom.items.length : 0);
     const tp = thumbPost(img);
-    if (tp) return void readPost(tp).then((g) => { if (imgTarget === img) setBadge(g.items.length); }).catch(() => {});
+    if (tp) return void readPost(tp).then((g) => { if (imgTarget === img && imgPill) imgPill.querySelector('.cnt').textContent = g.items.length > 1 ? String(g.items.length) : ''; }).catch(() => {});
     if (IS_FB && isImg(img)) { const box = postBox(img), n = box && img.closest('a') ? fbCount(box) : 0; if (n > 1) { setBadge(n); fbLoad(img); } }
     if (((IS_IG || IS_PIXIV) && isImg(img)) || IS_PIN) currentGallery(img).then((g) => { if (g && imgTarget === img) { imgGal = g; setBadge(g.items.length > 1 ? g.items.length : 0); } });
   }
@@ -1347,7 +1349,7 @@
     if (tp) {
       if (await postDownload(tp, true)) return;
       const v = tileVideo(img);
-      if (v) { ensureV(v); return videoMain(pill, v); }
+      if (v) { say('Isi postingan tidak terbaca, hanya video yang tampil yang diunduh. Buka postingannya lalu coba lagi.', 7, true); ensureV(v); return videoMain(pill, v); }
       return postDownload(tp);
     }
     const tv = isImg(img) && tileVideo(img);
@@ -2256,7 +2258,7 @@
     const hit = postCache.get(url);
     if (hit && Date.now() - hit.t < 240000) return hit.p;
     const p = (async () => {
-      let items = [], author = '', caption = '';
+      let items = [], author = '', caption = '', subs = [];
       const id = (url.match(/\/(?:video|photo|p|reel)\/([\w-]+)/) || [])[1];
       if (IS_IG) {
         const code = url.match(/\/(?:p|reel)\/([\w-]+)/)[1];
@@ -2275,12 +2277,12 @@
         if (!it) { try { it = JSON.parse(await page('https://www.tiktok.com/api/item/detail/?aid=1988&itemId=' + id)).itemInfo.itemStruct; } catch (x) {} }
         if (!it) throw new Error('x');
         author = it.author.uniqueId; nickCache.set(author, it.author.nickname); caption = it.desc;
+        subs = ((it.video && it.video.subtitleInfos) || []).filter((x) => x.Url && /vtt/i.test(x.Format || '')).map((x) => ({ lang: x.LanguageCodeName || 'sub', url: x.Url }));
         const res = (b) => Math.min(b.PlayAddr.Width || 0, b.PlayAddr.Height || 0), h265 = (b) => /265|hevc|bytevc/i.test(b.CodecType || '');
         const rates = ((it.video && it.video.bitrateInfo) || []).filter((b) => b.PlayAddr && b.PlayAddr.UrlList && b.PlayAddr.UrlList[0]).sort((p, q) => res(q) - res(p) || h265(p) - h265(q) || q.Bitrate - p.Bitrate);
         items = it.imagePost ? it.imagePost.images.map((p) => ({ kind: 'image', url: p.imageURL.urlList[0], ext: 'jpg' })) : [{ kind: 'file', url: rates[0] ? rates[0].PlayAddr.UrlList[0] : it.video.playAddr, ext: 'mp4' }];
         if (!it.imagePost) items[0].variants = rates.map((b) => ({ kind: 'file', url: b.PlayAddr.UrlList[0], height: res(b), size: Number(b.PlayAddr.DataSize) || 0, ext: 'mp4', unsure: 0, direct: true, label: h265(b) ? 'H265' : '' }));
       }
-      const subs = ((it.video && it.video.subtitleInfos) || []).filter((x) => x.Url && /vtt/i.test(x.Format || '')).map((x) => ({ lang: x.LanguageCodeName || 'sub', url: x.Url }));
       return { items, author, id, caption, subs };
     })();
     postCache.set(url, { t: Date.now(), p });

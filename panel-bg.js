@@ -35,12 +35,12 @@ chrome.runtime.onMessage.addListener((msg, sender) => {
 });
 
 // pasang ulang skrip halaman bila tidak ada atau sisa versi lama, supaya tidak perlu F5
-async function injectContent(tabId, force) {
+async function injectContent(tabId, force, guard) {
   const [r] = await chrome.scripting.executeScript({ target: { tabId }, func: f => { if (!f && window.__miVideo && window.__miVideo.list) return true; delete window.__miLoaded; delete window.__miVideo; return false; }, args: [!!force] });
-  if (!r.result) await chrome.scripting.executeScript({ target: { tabId }, files: ['content.js'] });
+  if (!r.result) await chrome.scripting.executeScript({ target: { tabId }, files: guard ? ['keyguard.js', 'content.js'] : ['content.js'] });
 }
 chrome.runtime.onInstalled.addListener(async () => {
-  for (const t of await chrome.tabs.query({ url: ['http://*/*', 'https://*/*'] })) if (!/youtube\.com|youtu\.be/.test(t.url)) injectContent(t.id, true).catch(() => {});
+  for (const t of await chrome.tabs.query({ url: ['http://*/*', 'https://*/*'] })) if (!/youtube\.com|youtu\.be/.test(t.url)) injectContent(t.id, true, true).catch(() => {});
 });
 // buka halaman video di tab latar lalu ambil isinya: situs sering hanya memberi data lengkap pada kunjungan asli
 async function deepPage(url) {

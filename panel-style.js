@@ -166,6 +166,8 @@
     #cropbox.er-h i:not([data-h="n"]):not([data-h="s"]),#cropbox.er-v i:not([data-h="w"]):not([data-h="e"]){display:none}
     .card .ed,.card .badge,.card .num,.card .dim,.gc .ed,.gc .dim,.gc b{z-index:2}
     .gc .dim{position:absolute;right:0;bottom:0;background:rgba(0,0,0,.72);color:#fff;font-size:11px;padding:2px 8px;border-radius:8px 0 0 0}
+    .gc .ord{position:absolute;top:4px;left:4px;z-index:2;background:var(--pri);color:var(--onpri);border-radius:999px;min-width:24px;height:24px;display:flex;align-items:center;justify-content:center;font:700 12px system-ui,sans-serif;padding:0 7px}
+    .gc .ord:empty{display:none}
     .gc .dim:empty{display:none}.gc .ed{bottom:22px!important}.gc .mgb{bottom:22px}
     .tbar{display:flex;gap:5px}.tbar button.tb{flex:1;min-width:0;padding:0;height:32px}
     .gc .ed{position:absolute;bottom:6px;left:6px;height:28px;padding:0 10px;gap:6px;font-size:12px;border-radius:9px;background:rgba(0,0,0,.8);border-color:transparent;color:#fff}

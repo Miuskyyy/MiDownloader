@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "MiDownloader",
-  "version": "2.6.5",
+  "version": "2.6.7",
   "description": "Unduh video, foto, dan musik dari tombol di halaman atau dari side bar; gambar bisa jadi PDF, ZIP, atau gambar panjang.",
   "permissions": [
     "downloads",

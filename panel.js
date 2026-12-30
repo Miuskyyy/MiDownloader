@@ -764,7 +764,7 @@
     if (on && k < 0) { S.selected.push(url); S.meta.set(url, { title: document.title, pageUrl: location.href, thumb: S.thumbByUrl.get(url) || '' }); }
     else if (!on && k >= 0) S.selected.splice(k, 1);
   }
-  const state = () => ({ s: S.selected.slice(), p: [...G.pick], m: JSON.parse(JSON.stringify(S.merges)) });
+  const state = () => ({ s: S.selected.slice(), p: [...G.pick], r: !!G.rev, m: JSON.parse(JSON.stringify(S.merges)) });
   function snap() { S.undo.push(state()); S.redo.length = 0; if (S.undo.length > 50) S.undo.shift(); }
   function clickItem(url, shift) {
     S.touched = true;
@@ -841,8 +841,8 @@
     e.preventDefault();
     snap(); const [m] = S.selected.splice(dragK, 1); S.selected.splice(+c.dataset.k, 0, m); dragK = null; S.dragging = false; paintSel();
   });
-  $('rev').onclick = () => { snap(); S.selected.reverse(); paintSel(); };
-  $('sort').onclick = () => { snap(); S.selected.sort((a, b) => (S.numByUrl.get(a) || 1e9) - (S.numByUrl.get(b) || 1e9)); paintSel(); };
+  $('rev').onclick = () => { snap(); if (gm()) { G.rev = !G.rev; paintPick(); } else { S.selected.reverse(); paintSel(); } };
+  $('sort').onclick = () => { snap(); if (gm()) { G.rev = false; paintPick(); } else { S.selected.sort((a, b) => (S.numByUrl.get(a) || 1e9) - (S.numByUrl.get(b) || 1e9)); paintSel(); } };
   function reloadPreviews() {
     root.querySelectorAll('#grid img, #gGrid img').forEach(im => {
       const o = im.dataset.o || im.getAttribute('src'); delete im.dataset.h;
@@ -2134,7 +2134,7 @@
     if (G.url === pageKey()) return false;
     G.url = pageKey(); S.frameItems.clear(); G.links = []; G.lazy = new Set(); G.loading = null; G.ads = null; G.total = 0; G.dl = [];
     [G.orig, G.thumbOf, G.full, G.note, G.thumb, G.cache, PM].forEach(m => m.clear());
-    G.touched = false; G.prevAll = null; G.sig = ''; G.pick = new Set(); S.merges = [];
+    G.touched = false; G.prevAll = null; G.sig = ''; G.pick = new Set(); G.rev = false; S.merges = [];
     S.known.clear(); S.autoSel = true; S.selFocus = null;
     S.remote.clear(); S.selected = []; S.touched = false;
     return true;
@@ -2170,14 +2170,21 @@
         .catch(e => failCell(c, e)).finally(() => { running--; pump(); });
     }
   }
-  function paintPick() { $('gGrid').querySelectorAll('.gc').forEach(c => c.classList.toggle('on', G.pick.has(+c.dataset.n))); paintGal(); }
+  function paintPick() {
+    const at = new Map(chosen().map((n, k) => [n, k + 1])); // nomor urut pilihan
+    $('gGrid').querySelectorAll('.gc').forEach(c => {
+      const n = +c.dataset.n; c.classList.toggle('on', G.pick.has(n));
+      let o = c.querySelector('.ord'); if (!o) { o = document.createElement('em'); o.className = 'ord'; c.appendChild(o); }
+      o.textContent = at.get(n) || '';
+    });
+    paintGal();
+  }
   const totalAll = () => (G.links.length || G.total) + (S.o.focus === 'all' ? G.extra.length : 0);
   function defaultPick() {
     if (G.touched) return;
     G.pick = new Set(Array.from({ length: S.selFocus === 'all' ? totalAll() : G.links.length || G.total }, (_, i) => i + 1));
     $('gFrom').value = totalAll() ? 1 : ''; $('gTo').value = totalAll() || '';
-    $('gGrid').querySelectorAll('.gc').forEach(c => c.classList.toggle('on', G.pick.has(+c.dataset.n)));
-    paintGal();
+    paintPick();
   }
   async function paintPreview() {
     const box = $('gGrid');
@@ -2233,11 +2240,11 @@
   $('rescan2').onclick = async () => {
     if (S.busy) return;
     say('Memindai ulang…');
-    await revealAll(); G.loading = null; G.total = 0; G.pick.clear(); G.touched = false; G.prevAll = null; G.sig = ''; $('gGrid').innerHTML = '';
+    await revealAll(); G.loading = null; G.total = 0; G.pick.clear(); G.rev = false; G.touched = false; G.prevAll = null; G.sig = ''; $('gGrid').innerHTML = '';
     try { await loadLinks(); say(`Terbaca ${G.links.length} gambar.`, 'ok'); paintPreview(); } catch (e) { say('Gagal memindai: ' + e.message, 'err'); }
   };
   // nomor yang akan diunduh
-  function chosen() { return G.thumbs ? [...G.pick].sort((x, y) => x - y).filter(n => !hiddenN(n)) : []; }
+  function chosen() { if (!G.thumbs) return []; const a = [...G.pick].sort((x, y) => x - y).filter(n => !hiddenN(n)); return G.rev ? a.reverse() : a; }
   async function jobBytes(url) {
     if (G.cache.has(url)) return G.cache.get(url);
     let err;
@@ -2322,7 +2329,7 @@
     const main = useMain(), oth = useOthers();
     ['pickCard', 'tools'].forEach(id => { $(id).style.display = ''; $('focusCard').style.display = ''; });
     $('rngRow').style.display = oth ? '' : 'none'; $('gRng').style.display = main ? '' : 'none';
-    $('galExtra').style.display = 'block'; $('rescan2').style.display = G.thumbs && !oth ? '' : 'none'; $('toolsOth').style.display = oth ? 'contents' : 'none'; $('rescan').style.display = G.thumbs && !oth ? 'none' : '';
+    $('galExtra').style.display = 'block'; $('rescan2').style.display = G.thumbs && !oth ? '' : 'none'; $('toolsOth').style.display = 'contents'; $('rescan').style.display = G.thumbs && !oth ? 'none' : '';
     $('gGrid').style.display = main ? '' : 'none'; $('grid').style.display = oth ? '' : 'none';
     $('focusCard').querySelector('option[value="main"]').textContent = 'Konten utama';
   }
@@ -2680,7 +2687,7 @@
   };
   try { chrome.storage.sync.get({ ...SYNC_DEF, [SITE]: null }, v => { OWN = v[SITE] || null; delete v[SITE]; GY = v; Object.assign(SY, GY, OWN || {}); showOwn(); S.o.folder = SY.folder || S.o.folder; S.o.useFolder = SY.useFolder !== false; $('useFolder').checked = S.o.useFolder; $('folder').value = S.o.folder; fillShared(); }); } catch (e) { fillShared(); }
 
-  const restore = x => { S.merges = x.m || []; G.sig = ''; S.gridKey = ''; S.selected = x.s; G.pick = new Set(x.p); paintSel(); render(); paintPreview(); paintPick(); };
+  const restore = x => { S.merges = x.m || []; G.sig = ''; S.gridKey = ''; S.selected = x.s; G.pick = new Set(x.p); G.rev = !!x.r; paintSel(); render(); paintPreview(); paintPick(); };
   const undo = () => { if (S.undo.length) { S.redo.push(state()); restore(S.undo.pop()); } };
   const redo = () => { if (S.redo.length) { S.undo.push(state()); restore(S.redo.pop()); } };
   $('undo').onclick = undo; $('redo').onclick = redo;
